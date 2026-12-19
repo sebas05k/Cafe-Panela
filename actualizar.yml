@@ -1,0 +1,62 @@
+name: Actualizar precios de café y panela
+
+on:
+  schedule:
+    # Lunes a viernes 6:30 p. m. hora de Bogotá (23:30 UTC)
+    - cron: "30 23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      ejecutar_cafe:
+        description: "Actualizar precio diario del café (FedeCafé + TRM)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-cafe-panela
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+
+      - run: pip install -r requirements-pipeline.txt
+
+      - name: Ejecutar pruebas
+        run: python tests/test_agro.py
+
+      - name: Actualizar café (FedeCafé + TRM)
+        id: cafe
+        continue-on-error: true
+        if: ${{ github.event_name == 'schedule' || inputs.ejecutar_cafe != false }}
+        run: python scripts/actualizar_cafe.py
+
+      - name: Guardar base SQLite si cambió
+        run: |
+          if git diff --quiet -- datos/cafe_panela.db; then
+            echo "Sin cambios en la base de datos."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add datos/cafe_panela.db
+          git commit -m "Datos: actualización café $(date -u +%F)"
+          git push
+
+      - name: Avisar si el conector de café falló
+        if: steps.cafe.outcome == 'failure'
+        run: |
+          echo "No se pudo actualizar el precio del café en esta corrida. Revisa el log del paso anterior."
+          exit 1
