@@ -43,6 +43,11 @@ jobs:
         if: ${{ github.event_name == 'schedule' || inputs.ejecutar_cafe != false }}
         run: python scripts/actualizar_cafe.py
 
+      - name: Histórico del café (solo si falta)
+        id: historico
+        continue-on-error: true
+        run: python scripts/actualizar_historico_cafe.py
+
       - name: Actualizar panela (SIPA)
         id: panela
         continue-on-error: true
@@ -70,4 +75,10 @@ jobs:
         if: always() && steps.panela.outcome == 'failure'
         run: |
           echo "No se pudo actualizar la panela. Revisa el log."
+          exit 1
+
+      - name: Avisar si el histórico del café falló
+        if: always() && steps.historico.outcome == 'failure'
+        run: |
+          echo "No se cargó el histórico del café. Revisa el log."
           exit 1
