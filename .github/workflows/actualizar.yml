@@ -43,6 +43,11 @@ jobs:
         if: ${{ github.event_name == 'schedule' || inputs.ejecutar_cafe != false }}
         run: python scripts/actualizar_cafe.py
 
+      - name: Actualizar panela (SIPA)
+        id: panela
+        continue-on-error: true
+        run: python scripts/actualizar_panela_auto.py
+
       - name: Guardar base SQLite si cambió
         run: |
           if git diff --quiet -- datos/cafe_panela.db; then
@@ -52,11 +57,17 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add datos/cafe_panela.db
-          git commit -m "Datos: actualización café $(date -u +%F)"
+          git commit -m "Datos: actualización de precios $(date -u +%F)"
           git push
 
       - name: Avisar si el conector de café falló
         if: steps.cafe.outcome == 'failure'
         run: |
           echo "No se pudo actualizar el precio del café en esta corrida. Revisa el log del paso anterior."
+          exit 1
+
+      - name: Avisar si la panela falló
+        if: always() && steps.panela.outcome == 'failure'
+        run: |
+          echo "No se pudo actualizar la panela. Revisa el log."
           exit 1
